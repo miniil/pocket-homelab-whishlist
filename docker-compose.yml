@@ -5,7 +5,7 @@
 # the engine service; its settings.yml needs `search.formats: [html, json]`.
 services:
   pocket-wishlist:
-    image: ghcr.io/abjelosevic88/pocket-homelab-whishlist:latest
+    image: ${POCKET_WISHLIST_IMAGE:-ghcr.io/miniil/pocket-homelab-whishlist:familygift-v1}
     container_name: pocket-wishlist
     restart: unless-stopped
     ports:
@@ -14,6 +14,11 @@ services:
       TZ: ${TZ:-Europe/Berlin}
       BASE_URL: ${BASE_URL:-http://localhost:8080}
       DEFAULT_CURRENCY: ${DEFAULT_CURRENCY:-EUR}
+
+      # Family Gift integration (optional).
+      # Keep the same encryption key across container updates.
+      FAMILYGIFT_ENCRYPTION_KEY: ${FAMILYGIFT_ENCRYPTION_KEY:-}
+      FAMILYGIFT_LOCAL_PHOTO_UPLOAD: ${FAMILYGIFT_LOCAL_PHOTO_UPLOAD:-false}
       # SECURE_COOKIES: "true"          # behind HTTPS
       # First admin (only used while the database has no users):
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}

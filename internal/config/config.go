@@ -44,6 +44,8 @@ type Config struct {
 	OIDCName         string // button label
 	OIDCAutoCreate   bool   // unknown emails get a member account
 
+	FamilyGiftEncryptionKey string
+
 	DefaultCurrency string
 
 	// The owner's integrations, copied once into the owner's own settings;
@@ -139,6 +141,7 @@ func envDuration(key string, def time.Duration) time.Duration {
 func Load() (*Config, error) {
 	dataDir := env("DATA_DIR", "./data")
 	c := &Config{
+
 		Host:           env("HOST", "0.0.0.0"),
 		Port:           envInt("PORT", 8080),
 		BaseURL:        strings.TrimRight(env("BASE_URL", ""), "/"),
@@ -165,6 +168,8 @@ func Load() (*Config, error) {
 		OIDCClientSecret:     env("OIDC_CLIENT_SECRET", ""),
 		OIDCName:             env("OIDC_NAME", "single sign-on"),
 		OIDCAutoCreate:       envBool("OIDC_AUTO_CREATE", true),
+
+		FamilyGiftEncryptionKey: env("FAMILYGIFT_ENCRYPTION_KEY", ""),
 
 		DefaultCurrency: strings.ToUpper(env("DEFAULT_CURRENCY", "EUR")),
 

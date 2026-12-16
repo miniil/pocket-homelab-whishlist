@@ -9,6 +9,7 @@ import { Icon, KIND_ICON } from '../components/icons'
 import { announceChange, openCreate, useCrumb, useLists, useOnChange } from '../components/Layout'
 import { ListModal, ShareModal, WishModal } from '../components/forms'
 import { useMoney, WishCard } from '../components/wish'
+import { FamilyGiftListModal } from '../components/FamilyGiftListModal'
 
 const SORTS = [{ value: '', label: 'Your order' }, { value: 'priority', label: 'Most wanted' }, { value: 'price', label: 'Cheapest' }, { value: 'price_desc', label: 'Dearest' }, { value: 'added', label: 'Newest' }, { value: 'title', label: 'A → Z' }]
 
@@ -37,8 +38,20 @@ function OwnList({ id }: { id: number }) {
   const show = sp.get('show') || 'wanted'
   const { data, error, loading, reload } = useAsync(() => api.get<{ list: List; wishes: Wish[] }>(`${V1}/lists/${id}?sort=${sort}`), [id, sort])
   useOnChange(() => { reload() })
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        reload()
+      }
+    }, 5000)
+
+    return () => window.clearInterval(timer)
+  }, [reload])
+
   useCrumb(data?.list.name)
   const [edit, setEdit] = useState(false)
+  const [familyGift, setFamilyGift] = useState(false)
   const [share, setShare] = useState(false)
   const [add, setAdd] = useState(false)
   const [del, setDel] = useState(false)
@@ -76,6 +89,11 @@ function OwnList({ id }: { id: number }) {
           {!gifts && <button type="button" className="btn" onClick={() => setShare(true)}><Icon name="share" size={15} />Share</button>}
           <MenuButton label="List options" align="right" items={[
             { label: 'Edit list', icon: 'edit', onSelect: () => setEdit(true) },
+            ...(!gifts && !l.archived ? [{
+              label: 'Family Gift synchronization',
+              icon: 'gift',
+              onSelect: () => setFamilyGift(true)
+            }] : []),
             ...(!gifts && l.share_url ? [{ label: 'Open the shared page', icon: 'external', onSelect: () => window.open(l.share_url, '_blank') }] : []),
             { label: l.archived ? 'Unarchive' : 'Archive', icon: 'archive', onSelect: archive },
             'sep',
@@ -94,6 +112,16 @@ function OwnList({ id }: { id: number }) {
       {shown.length === 0 ? <Empty icon={show === 'bought' ? 'check-circle' : KIND_ICON[l.kind]} title={show === 'bought' ? 'Nothing bought yet' : gifts ? 'No ideas yet' : 'Nothing on this list yet'}>
         {show !== 'bought' && <>Paste a shop link and the name, picture and price fill in by themselves. <button type="button" className="link-btn" onClick={() => openCreate('link')}>Add from a link</button></>}
       </Empty> : <div className="wish-grid">{shown.map(w => <WishCard key={w.id} w={w} onOpen={() => navigate(`/wishes/${w.id}`)} />)}</div>}
+      {familyGift && (
+        <FamilyGiftListModal
+          list={l}
+          onClose={() => setFamilyGift(false)}
+          onSaved={() => {
+            setFamilyGift(false)
+            reload()
+          }}
+        />
+      )}
       {edit && <ListModal list={l} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); reload(); announceChange() }} />}
       {share && <ShareModal list={l} onClose={() => { setShare(false); reload() }} onChanged={announceChange} />}
       {add && <WishModal lists={lists} listId={l.id} onClose={() => setAdd(false)} onSaved={() => { setAdd(false); reload(); announceChange() }} />}

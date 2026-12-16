@@ -89,3 +89,12 @@ make         # web + binary
 ```
 
 MIT licensed.
+
+
+## Family Gift integration
+
+This fork includes optional Family Gift account connections,
+wishlist associations and bidirectional synchronization.
+
+See the [Family Gift integration documentation](docs/familygift.md)
+for configuration, security, synchronization and backup guidance.

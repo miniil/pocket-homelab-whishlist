@@ -11,3 +11,23 @@ web/dist/*
 .DS_Store
 *.log
 /tmp/
+
+# Local configuration and encrypted account databases
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.pem
+*.key
+*.p12
+*.pfx
+*.bak
+*.orig
+credentials.json
+secrets.json
+tokens.json
+service-account.json

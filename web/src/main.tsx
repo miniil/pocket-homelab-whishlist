@@ -18,6 +18,7 @@ import Occasions from './pages/Occasions'
 import { SharedList, SharedLists } from './pages/Shared'
 import LinkPage from './pages/LinkPage'
 import Settings from './pages/Settings'
+import FamilyGift from './pages/FamilyGift'
 
 function Gate({ children }: { children: React.ReactNode }) {
   const { status, user } = useApp()
@@ -44,6 +45,7 @@ function App() {
         <Route path="/wishes/:id" element={<WishPage />} />
         <Route path="/occasions" element={<Occasions />} />
         <Route path="/shared" element={<SharedLists />} />
+        <Route path="/familygift" element={<FamilyGift />} />
         <Route path="/shared/:id" element={<SharedList />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

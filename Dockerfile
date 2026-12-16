@@ -34,6 +34,6 @@ WORKDIR /data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD curl -fsS http://localhost:8080/healthz || exit 1
 LABEL org.opencontainers.image.title="Pocket Wishlist" \
       org.opencontainers.image.description="Self-hosted wishlists and gift ideas: link previews, price watching, shared lists with secret reservations, purchases filed in Pocket Inventory, Money and Split." \
-      org.opencontainers.image.source="https://github.com/abjelosevic88/pocket-homelab-wishlist" \
+      org.opencontainers.image.source="https://github.com/miniil/pocket-homelab-whishlist" \
       org.opencontainers.image.licenses="MIT"
 ENTRYPOINT ["pocket-wishlist"]

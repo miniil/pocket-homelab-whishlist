@@ -1,3 +1,4 @@
+import { normalizePhoto } from '../lib/normalize-photo'
 import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, upload, V1 } from '../lib/api'
@@ -10,6 +11,7 @@ import { announceChange, useCrumb, useLists, useOnChange } from '../components/L
 import { BoughtModal, Handoff, WishModal } from '../components/forms'
 import { Change, PriceChart, PriorityStars, useMoney } from '../components/wish'
 import { DealsCard } from '../components/deals'
+import { FamilyGiftExport } from '../components/FamilyGiftExport'
 
 export default function WishPage() {
   const { id } = useParams()
@@ -46,7 +48,7 @@ export default function WishPage() {
     } catch (e) { toast((e as Error).message, 'err') } finally { setChecking(false) }
   }
   const lookoutReady = !!settings?.lookout_via
-  const setPhoto = async (f: File) => { try { await upload(`${V1}/wishes/${w.id}/photo`, 'file', f); reload(); announceChange() } catch (e) { toast((e as Error).message, 'err') } }
+  const setPhoto = async (f: File) => { try { await upload(`${V1}/wishes/${w.id}/photo`, 'file', await normalizePhoto(f)); reload(); announceChange() } catch (e) { toast((e as Error).message, 'err') } }
   const gift = w.list_kind === 'gifts'
   const lowest = data.prices.filter(p => p.currency === w.currency).reduce((lo, p) => (lo === 0 || p.price < lo ? p.price : lo), 0)
   return (
@@ -120,6 +122,11 @@ export default function WishPage() {
 
           <DealsCard w={w} onChanged={reload} />
 
+          {!gift && (
+            <FamilyGiftExport key={w.id} wish={w} />
+          )}
+
+
           {w.notes && <Card title="Notes"><p style={{ whiteSpace: 'pre-wrap' }}>{w.notes}</p></Card>}
 
           <div className="row wrap">
@@ -137,7 +144,7 @@ export default function WishPage() {
       </div>
       {edit && <WishModal wish={w} lists={lists} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); reload(); announceChange() }} />}
       {bought && <BoughtModal wish={w} onClose={() => setBought(false)} onDone={() => { setBought(false); reload(); announceChange() }} />}
-      {del && <Confirm title={`Delete “${w.title}”?`} confirmLabel="Delete" message="Its price history goes with it. Anything already filed in Inventory, Money or Split stays there." onCancel={() => setDel(false)} onConfirm={() => run(() => api.del(`${V1}/wishes/${w.id}`), 'Deleted').then(() => navigate(`/lists/${w.list_id}`))} />}
+      {del && <Confirm title={`Delete “${w.title}”?`} confirmLabel="Delete" message="Its price history goes with it. If Family Gift synchronization is enabled, the linked gift may also be deleted in Family Gift. Anything already filed in Inventory, Money or Split stays there." onCancel={() => setDel(false)} onConfirm={() => run(() => api.del(`${V1}/wishes/${w.id}`), 'Deleted').then(() => navigate(`/lists/${w.list_id}`))} />}
     </>
   )
 }

@@ -19,6 +19,7 @@ export function Sidebar({ onCreate, onNavigate, counts, lists, shared }: { onCre
     { to: '/wishes?view=drops', label: 'Price drops', icon: 'trending-down', badge: counts?.at_target, badgeKind: 'accent', badgeTitle: 'at or below your target price' },
     { to: '/occasions', label: 'Occasions', icon: 'calendar', badge: counts?.occasions, badgeKind: '', badgeTitle: 'coming up' },
     { to: '/shared', label: 'Shared with me', icon: 'users', badge: counts?.to_buy_for_others, badgeKind: 'warn', badgeTitle: 'gifts you reserved and have not bought yet' },
+    { to: '/familygift', label: 'Family Gift', icon: 'gift' },
   ]
   return (
     <aside className="sidebar" aria-label="Wishlist">

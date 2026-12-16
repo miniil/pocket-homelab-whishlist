@@ -245,6 +245,245 @@ function Notifications() {
   )
 }
 
+
+type FamilyGiftAccount = {
+  familygift_user_id: number
+  username: string
+  token_expires_at: string
+  refresh_expires_at: string
+  last_refresh_at: string
+  product_lookup_enabled: boolean
+}
+
+type FamilyGiftStatus = {
+  enabled: boolean
+  connected: boolean
+  account?: FamilyGiftAccount
+}
+
+function FamilyGiftIntegration() {
+  const { toast } = useToast()
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+
+  const { data, setData, loading, error, reload } =
+    useAsync(() =>
+      api.get<FamilyGiftStatus>(`${V1}/familygift/status`)
+    )
+
+  const connect = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (busy || !token.trim()) return
+
+    const refreshToken = token.trim()
+    setToken('')
+    setBusy(true)
+
+    try {
+      const result = await api.post<FamilyGiftStatus>(
+        `${V1}/familygift/connect`,
+        { refresh_token: refreshToken }
+      )
+
+      setData(result)
+      toast('Family Gift account connected')
+    } catch (e) {
+      toast((e as Error).message, 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const disconnect = async () => {
+    setConfirmDisconnect(false)
+    setBusy(true)
+
+    try {
+      const result = await api.del<FamilyGiftStatus>(
+        `${V1}/familygift/disconnect`
+      )
+
+      setData(result)
+      setToken('')
+      toast('Family Gift account disconnected')
+    } catch (e) {
+      toast((e as Error).message, 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const updateProductLookup = async (enabled: boolean) => {
+    setBusy(true)
+
+    try {
+      const result = await api.put<FamilyGiftStatus>(
+        `${V1}/familygift/settings`,
+        { product_lookup_enabled: enabled }
+      )
+
+      setData(result)
+      toast('Family Gift settings saved')
+    } catch (e) {
+      toast((e as Error).message, 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const date = (value: string) =>
+    value ? new Date(value).toLocaleString() : '—'
+
+  const account = data?.account
+
+  const expired = account
+    ? Date.parse(account.refresh_expires_at) <= Date.now()
+    : false
+
+  const badge = data?.connected
+    ? <span className={expired ? 'badge warn' : 'badge ok'}>
+        {expired ? 'Reconnection required' : 'Associated'}
+      </span>
+    : <span className="badge">
+        {data?.enabled ? 'Not connected' : 'Disabled'}
+      </span>
+
+  return (
+    <Section
+      title="Family Gift"
+      icon="gift"
+      actions={badge}
+      sub="Connect your personal Family Gift account to Pocket Wishlist."
+    >
+      {loading ? (
+        <Loading />
+      ) : error ? (
+        <div className="stack">
+          <div className="callout warn">{error}</div>
+          <button type="button" className="btn sm"
+            onClick={() => reload()}>
+            Retry
+          </button>
+        </div>
+      ) : !data?.enabled ? (
+        <div className="callout info">
+          <Icon name="info" size={15} />
+          <div>
+            Family Gift is disabled on this server.
+            Configure FAMILYGIFT_ENCRYPTION_KEY to enable it.
+          </div>
+        </div>
+      ) : !data.connected ? (
+        <form onSubmit={connect} className="stack">
+          <p className="muted small">
+            Associate your existing Family Gift account.
+            Your session tokens are encrypted on the server.
+          </p>
+
+          <a href="https://www.family-gift.fr/"
+            target="_blank" rel="noopener noreferrer">
+            Open Family Gift
+          </a>
+
+          <Field label="Refresh token"
+            help="Use a token from your own Family Gift session.">
+            <input
+              type="password"
+              value={token}
+              onChange={e => setToken(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={8192}
+              disabled={busy}
+              required
+            />
+          </Field>
+
+          <div className="row">
+            <button type="submit"
+              className="btn primary"
+              disabled={busy || !token.trim()}>
+              {busy ? 'Connecting…' : 'Connect Family Gift'}
+            </button>
+          </div>
+        </form>
+      ) : account ? (
+        <div className="stack">
+          <div className="conn-status ok">
+            <span className="dot" />
+            Associated with your Family Gift account
+          </div>
+
+          <SettingRow title="Account">
+            <span>
+              {account.username ||
+                `Family Gift #${account.familygift_user_id}`}
+            </span>
+          </SettingRow>
+
+          <SettingRow title="Access token expires">
+            <span>{date(account.token_expires_at)}</span>
+          </SettingRow>
+
+          <SettingRow title="Refresh token expires">
+            <span>{date(account.refresh_expires_at)}</span>
+          </SettingRow>
+
+          <SettingRow title="Last token renewal">
+            <span>{date(account.last_refresh_at)}</span>
+          </SettingRow>
+
+          {expired && (
+            <div className="callout warn">
+              Your session has expired.
+              Disconnect and associate your account again.
+            </div>
+          )}
+
+          <SettingRow
+            title="Product lookup"
+            help="Allow Family Gift as an alternative product information provider."
+          >
+            <Switch
+              checked={account.product_lookup_enabled}
+              onChange={updateProductLookup}
+              disabled={busy || expired}
+              label="Enable Family Gift product lookup"
+            />
+          </SettingRow>
+
+          <div className="row wrap">
+            <button type="button"
+              className="btn sm"
+              onClick={() => reload()}
+              disabled={busy}>
+              Refresh status
+            </button>
+
+            <button type="button"
+              className="btn sm ghost danger-text"
+              onClick={() => setConfirmDisconnect(true)}
+              disabled={busy}>
+              Disconnect
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmDisconnect && (
+        <Confirm
+          title="Disconnect Family Gift?"
+          message="Your saved connection will be removed from Pocket Wishlist. Your Family Gift account and gifts will not be deleted."
+          confirmLabel="Disconnect"
+          onCancel={() => setConfirmDisconnect(false)}
+          onConfirm={disconnect}
+        />
+      )}
+    </Section>
+  )
+}
+
 function Integrations() {
   const { f, setF, save, busy } = useSettingsForm()
   const { run, status } = useTester()
@@ -320,6 +559,7 @@ function Integrations() {
         </div>}
       </Section>
       <div className="row"><button type="button" className="btn primary" onClick={() => save()} disabled={busy}>Save changes</button></div>
+      <FamilyGiftIntegration />
     </div>
   )
 }

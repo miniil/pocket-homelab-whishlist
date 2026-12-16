@@ -239,7 +239,7 @@ func (s *Server) readPage(ctx context.Context, in wishInput) *product.Product {
 	}
 	pctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	page, _ := s.fetch.Fetch(pctx, strings.TrimSpace(*in.URL))
+	page, _ := s.fetchProductWithFamilyGift(pctx, strings.TrimSpace(*in.URL))
 	return page
 }
 
@@ -307,6 +307,7 @@ func (s *Server) handleCreateWish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, "create wish")
 		return
 	}
+	s.wakeFamilyGift(wi.ListID)
 	writeJSON(w, http.StatusCreated, got)
 }
 
@@ -353,11 +354,17 @@ func (s *Server) handleUpdateWish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err, "update wish")
 		return
 	}
+	s.wakeFamilyGift(wi.ListID)
 	writeJSON(w, http.StatusOK, got)
 }
 
 func (s *Server) handleDeleteWish(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+
+	if s.familyGift != nil {
+		s.familyGiftSyncMu.Lock()
+		defer s.familyGiftSyncMu.Unlock()
+	}
 	wi, err := s.store.GetWish(ctx, actorID(ctx), idParam(r, "id"))
 	if err != nil {
 		s.fail(w, err, "wish")
@@ -367,13 +374,105 @@ func (s *Server) handleDeleteWish(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "a linked app may only delete the wishes it added")
 		return
 	}
-	photo, err := s.store.DeleteWish(ctx, actorID(ctx), wi.ID)
+	target, syncErr := s.readFamilyGiftSyncTarget(
+		ctx, actorID(ctx), wi.ListID,
+	)
+
+	if syncErr != nil {
+		writeErr(w, http.StatusInternalServerError,
+			"Could not verify synchronization settings")
+		return
+	}
+
+	autoDelete :=
+		target.Available && target.Options.Delete
+
+	// Protect gifts whose remote creation has
+	// not yet been confirmed.
+	if s.familyGift != nil {
+		var pending bool
+
+		pendingErr := s.store.DB.QueryRowContext(ctx, `
+            SELECT EXISTS(
+                SELECT 1
+                FROM familygift_pending_exports
+                WHERE user_id = ?
+                  AND wish_id = ?
+            )
+        `, actorID(ctx), wi.ID).Scan(&pending)
+
+		if pendingErr != nil || pending {
+			writeErr(w, http.StatusConflict,
+				"Family Gift export status is uncertain")
+			return
+		}
+	}
+
+	var photo string
+
+	if s.familyGift != nil &&
+		autoDelete &&
+		linkApp(ctx) == "" &&
+		wi.ListID == target.ListID {
+
+		uid := actorID(ctx)
+		familyGiftID := target.FamilyGiftID
+
+		state, stateErr := s.store.GetFamilyGiftExportState(
+			ctx, uid, familyGiftID, wi.ID,
+		)
+
+		if stateErr != nil {
+			writeErr(w, http.StatusInternalServerError,
+				"Could not verify Family Gift association")
+			return
+		}
+
+		if state.Pending {
+			writeErr(w, http.StatusConflict,
+				"Family Gift export pending")
+			return
+		}
+
+		if state.GiftID > 0 {
+			if !familyGiftDeletableTitle(wi.Title) {
+				writeErr(
+					w,
+					http.StatusConflict,
+					"Family Gift gift title is invalid",
+				)
+				return
+			}
+
+			if wi.Status != store.StatusWanted ||
+				wi.Currency != "EUR" {
+				writeErr(w, http.StatusConflict,
+					"Linked gift is outside the automatic deletion scope")
+				return
+			}
+
+			photo, err = s.store.DeleteFamilyGiftWish(
+				ctx,
+				uid,
+				familyGiftID,
+				state.GiftID,
+				*wi,
+				localGiftEditState(*wi).snapshot(),
+				true,
+			)
+		} else {
+			photo, err = s.store.DeleteWish(ctx, uid, wi.ID)
+		}
+	} else {
+		photo, err = s.store.DeleteWish(ctx, actorID(ctx), wi.ID)
+	}
 	if err != nil {
 		s.fail(w, err, "delete wish")
 		return
 	}
 	s.lookoutDrop(ctx, actorID(ctx), wi)
 	s.removeFile(photo)
+	s.wakeFamilyGift(wi.ListID)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -432,7 +531,7 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
-	p, err := s.fetch.Fetch(ctx, in.URL)
+	p, err := s.fetchProductWithFamilyGift(ctx, in.URL)
 	if p == nil {
 		msg := "could not read that page"
 		if err != nil {

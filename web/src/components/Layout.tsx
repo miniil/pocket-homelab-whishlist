@@ -182,7 +182,7 @@ export default function Layout() {
   )
 }
 
-const SECTION: Record<string, [string, string]> = { '': ['Home', '/'], lists: ['Lists', '/'], wishes: ['Wishes', '/wishes'], occasions: ['Occasions', '/occasions'], shared: ['Shared with me', '/shared'], add: ['Home', '/'] }
+const SECTION: Record<string, [string, string]> = { '': ['Home', '/'], lists: ['Lists', '/'], wishes: ['Wishes', '/wishes'], occasions: ['Occasions', '/occasions'], shared: ['Shared with me', '/shared'], familygift: ['Family Gift', '/familygift'], add: ['Home', '/'] }
 
 function TopBar({ onMenu, onPalette, mobile, compact, sidebarOpen, crumb }: { onMenu: () => void; onPalette: () => void; mobile: boolean; compact: boolean; sidebarOpen: boolean; crumb: string }) {
   const { user, themeMode, setThemeMode, status, setUser } = useApp()

@@ -16,6 +16,7 @@ import (
 
 	core "github.com/abjelosevic88/pocket-homelab-core/sdk"
 	"github.com/abjelosevic88/pocket-homelab-wishlist/internal/config"
+	"github.com/abjelosevic88/pocket-homelab-wishlist/internal/familygift"
 	"github.com/abjelosevic88/pocket-homelab-wishlist/internal/fx"
 	"github.com/abjelosevic88/pocket-homelab-wishlist/internal/product"
 	"github.com/abjelosevic88/pocket-homelab-wishlist/internal/store"
@@ -26,6 +27,14 @@ var Version = "dev"
 
 // Server holds dependencies.
 type Server struct {
+	familyGiftConflictLogs familyGiftConflictLimiter
+
+	familyGiftWakeLists sync.Map
+	familyGiftMissing   map[familyGiftScopeKey]map[int64]time.Time
+	familyGiftWake      chan struct{}
+	familyGiftSyncMu    sync.Mutex
+	familyGift          *familygift.SessionManager
+
 	actionMu sync.Mutex
 	checkMu  sync.Mutex     // one price sweep at a time
 	soon     sync.WaitGroup // first price checks of new wishes (checkSoon)
@@ -77,6 +86,27 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger, webFS fs.FS) *Se
 // Bootstrap seeds the first admin (if configured), the owner's integration
 // settings from the environment and demo data, then starts the background work.
 func (s *Server) Bootstrap(ctx context.Context) error {
+	if s.cfg.FamilyGiftEncryptionKey != "" {
+		if s.cfg.AuthMode == "none" {
+			return errors.New("Family Gift requires authenticated users")
+		}
+
+		crypto, err := familygift.NewCrypto(
+			s.cfg.FamilyGiftEncryptionKey,
+		)
+		if err != nil {
+			return fmt.Errorf("familygift configuration: %w", err)
+		}
+
+		s.familyGift = familygift.NewSessionManager(
+			familygift.NewClient(),
+			crypto,
+			s.store,
+		)
+
+		s.log.Info("familygift integration enabled")
+	}
+
 	if err := s.core.Start(ctx); err != nil {
 		return err
 	}
@@ -110,6 +140,8 @@ func (s *Server) Bootstrap(ctx context.Context) error {
 	}
 	_ = s.store.PurgeSessions(ctx)
 	go s.janitor(ctx)
+	s.familyGiftWake = make(chan struct{}, 1)
+	go s.familyGiftAutoExportLoop(ctx)
 	go s.actionsLoop(ctx)
 	if s.core.Configured() {
 		go s.coreLoop(ctx)

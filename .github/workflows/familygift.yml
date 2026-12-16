@@ -1,0 +1,132 @@
+name: Family Gift V1
+
+on:
+  push:
+    branches:
+      - feature/familygift-integration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: familygift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Validate Family Gift
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build web UI
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Check formatting
+        run: |
+          test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build binary
+        run: |
+          CGO_ENABLED=0 go build \
+            -trimpath \
+            -ldflags "-s -w" \
+            -o pocket-wishlist \
+            ./cmd/pocket-wishlist
+
+      - name: Smoke test
+        run: |
+          DATA_DIR=/tmp/pw \
+          DEMO_DATA=true \
+          AUTH_MODE=none \
+          ./pocket-wishlist &
+
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:8080/healthz >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+
+          curl -fsS http://localhost:8080/healthz
+
+          curl -fsS \
+            http://localhost:8080/api/v1/dashboard |
+            grep -q next_occasion
+
+          curl -fsS \
+            "http://localhost:8080/api/v1/wishes?sort=price" |
+            grep -q '"title"'
+
+          curl -fsS \
+            http://localhost:8080/ |
+            grep -q '<div id="root">'
+
+  image:
+    name: Publish Family Gift image
+    runs-on: ubuntu-latest
+    needs: test
+
+    if: github.ref == 'refs/heads/feature/familygift-integration'
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-qemu-action@v3
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=familygift-v1
+            type=sha,prefix=familygift-
+
+      - name: Build and publish image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: true
+          build-args: VERSION=familygift-v1-${{ github.sha }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
